@@ -1,54 +1,15 @@
-import os
 import argparse
 import torch
-from datasets import load_dataset
+from peft import get_peft_model, prepare_model_for_kbit_training
 from transformers import (
     AutoModelForCausalLM, 
     AutoTokenizer, 
     TrainingArguments, 
-    BitsAndBytesConfig,
     set_seed
 )
-from peft import (
-    get_peft_model, 
-    prepare_model_for_kbit_training, 
-    LoraConfig
-)
 from trl import SFTTrainer
-
-def get_quantization_config() -> BitsAndBytesConfig:
-    """Returns optimal 4-bit NormalFloat configuration for memory-efficient training."""
-    return BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_compute_dtype=torch.bfloat16,
-        bnb_4bit_use_double_quant=True
-    )
-
-def get_lora_config(r: int = 16, alpha: int = 32) -> LoraConfig:
-    """Returns LoRA config targeting both Attention and MLP layers."""
-    return LoraConfig(
-        r=r,
-        lora_alpha=alpha,
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=[
-            "q_proj", "k_proj", "v_proj", "o_proj", # Attention
-            "gate_proj", "up_proj", "down_proj"     # MLP
-        ]
-    )
-
-def prepare_chat_dataset(dataset_id: str, tokenizer, split: str = "train"):
-    """Loads a dataset and applies the model's native chat template."""
-    print(f"Loading dataset: {dataset_id}")
-    dataset = load_dataset(dataset_id, split=split)
-
-    def format_chat_template(example):
-        example["text"] = tokenizer.apply_chat_template(example["messages"], tokenize=False)
-        return example
-
-    return dataset.map(format_chat_template, num_proc=os.cpu_count())
+from micro_lora.configs import get_lora_config, get_quantization_config
+from micro_lora.data import prepare_chat_dataset
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Run QLoRA Supervised Fine-Tuning")
